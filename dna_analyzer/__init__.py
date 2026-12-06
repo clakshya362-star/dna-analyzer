@@ -3,6 +3,8 @@
 from collections import Counter
 from typing import Iterator
 
+__version__ = "0.2.0"
+
 
 def parse_sequences(text: str) -> Iterator[tuple[str, str]]:
     """Yield named sequences, reporting malformed records with context."""

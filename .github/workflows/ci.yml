@@ -1,0 +1,29 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install . ruff==0.11.13
+      - run: python -m ruff check .
+      - run: python -B -m unittest discover -s tests -v
+      - name: Smoke-test the installed command and HTML template
+        run: |
+          cd "$RUNNER_TEMP"
+          dna-analyzer --version
+          dna-analyzer "$GITHUB_WORKSPACE/examples/sample.fastq" --html quality-report.html
+          test -s quality-report.html

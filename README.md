@@ -12,8 +12,18 @@ python -X utf8 -m dna_analyzer examples/sample.fasta --json
 python -X utf8 -m dna_analyzer examples/sample.fastq --summary
 python -X utf8 -m dna_analyzer examples/sample.fastq --csv > reads.csv
 python -X utf8 -m dna_analyzer examples/sample.fasta --sort length --html quality-report.html
+python -X utf8 -m dna_analyzer examples/sample.fastq --validate-only
+python -X utf8 -m dna_analyzer examples/sample.fastq --cycles --csv > cycles.csv
 python -X utf8 -m dna_analyzer --help
 ```
+
+To install the CLI into your Python environment, run `python -m pip install .` from the project folder. Then run `dna-analyzer --version` or use `dna-analyzer` in place of `python -m dna_analyzer`. The installed package requires no runtime dependencies.
+
+`--validate-only` checks every record and prints the count if the input is valid.
+
+`--cycles` summarizes FASTQ reads by one-based position. It reports the number of reads reaching each position, mean Phred, Q20 and Q30 percentages, and unknown-base percentage. Each percentage uses only reads that reach that position, so short reads do not count against quality at later positions. Output is tab-separated by default, with CSV and JSON available through `--csv` and `--json`.
+
+The HTML report includes a length histogram for the full dataset. Use it to see whether the dataset is dominated by one read length or spans several length ranges.
 
 ## Input formats
 
@@ -35,7 +45,7 @@ JSON returns an array in input order for per-record reports and a single object 
 
 Use `--sort name` for alphabetical record order, `--sort length` for longest first, or `--sort gc` for highest GC first. Equal values keep their input order and undefined GC values appear last. Sorting changes record order in the report.
 
-Open the HTML report in a browser to see composition, length, and GC charts, a complete metrics table, and a rotatable schematic double helix. The length and GC charts show the first 20 records in the selected order. The report works offline and the helix is illustrative. Choose a new filename each time because the CLI protects existing files from being overwritten. The HTML includes both per-record and dataset views.
+Open the HTML report in a browser to see base composition, length, and GC charts, a searchable metrics table, and a rotatable schematic double helix. FASTQ reports also chart Q30 by record. The length, GC, and Q30 charts show up to 20 records in the selected order. The name filter searches the full table and shows the number of matching records. The report works offline. Choose a new filename each time because the CLI protects existing files from being overwritten.
 
 Invalid input returns exit code 2 and prints the error to standard error. Invalid bases include the input line number. The tool validates the full input before writing a report. Input and reports are held in memory, so choose files that fit in available memory.
 
@@ -45,6 +55,17 @@ Invalid input returns exit code 2 and prints the error to standard error. Invali
 python -B -m unittest discover -s tests -v
 ```
 
+GitHub Actions runs the suite and checks that the installed command can generate HTML. See [CONTRIBUTING.md](CONTRIBUTING.md) for the lint command and [CHANGELOG.md](CHANGELOG.md) for version history.
+
+## Architecture
+
+| Module | Responsibility |
+| --- | --- |
+| `dna_analyzer/__init__.py` | Parse plain text and FASTA, count bases, and compute per-record composition |
+| `dna_analyzer/quality.py` | Validate FASTQ and compute read and dataset quality metrics |
+| `dna_analyzer/report.py` | Order records and render the offline HTML report |
+| `dna_analyzer/__main__.py` | Read inputs, dispatch analysis, and export results |
+
 ## Publish to a private GitHub repository
 
 Create an empty GitHub repository, select **Private**, and copy its HTTPS clone URL. Leave the repository initialization options unchecked because this folder includes a README and ignore rules.
@@ -53,7 +74,7 @@ Run these commands from the project folder. Replace the placeholder URL with the
 
 ```powershell
 git init -b main
-git add -- .gitignore README.md dna_analyzer examples/sample.fasta examples/sample.fastq tests
+git add -- .gitignore .github README.md CONTRIBUTING.md CHANGELOG.md pyproject.toml dna_analyzer examples/sample.fasta examples/sample.fastq tests
 git diff --cached --stat
 git diff --cached
 git commit -m "Build Python DNA Analyzer"

@@ -64,6 +64,23 @@ class CliTests(unittest.TestCase):
         self.assertEqual([(record["name"], record["gc_percent"]) for record in reports],
                          [("one", 100.0), ("two", None)])
 
+    def test_validate_only_checks_every_record(self):
+        result = self.run_cli("examples/sample.fastq", "--validate-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "Valid records: 2")
+        result = self.run_cli("-", "--validate-only", source=">good\nA\n>bad\nX")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Line 4", result.stderr)
+
+    def test_invalid_gzip_has_clean_error(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.fasta.gz"
+            path.write_bytes(bytes.fromhex("1f8b08000000000000ff07"))
+            result = self.run_cli(path)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_text_output(self):
         result = self.run_cli("examples/sample.fasta")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -157,9 +174,44 @@ class CliTests(unittest.TestCase):
             content = target.read_text(encoding="utf-8")
             self.assertIn("DNA double helix", content)
             self.assertIn("Record metrics", content)
+            self.assertIn("Length distribution", content)
+            self.assertIn('type="search"', content)
+            self.assertNotIn("<h2>Q30 percentage</h2>", content)
             self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", content)
             self.assertNotIn("<script>alert(1)</script>", content)
             self.assertLess(content.index("<td>long</td>"), content.index("<td>&lt;script&gt;"))
             retry = self.run_cli("-", "--html", str(target), source="ACGT")
             self.assertEqual(retry.returncode, 2)
             self.assertEqual(target.read_text(encoding="utf-8"), content)
+
+    def test_fastq_html_includes_q30_chart(self):
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "fastq.html"
+            result = self.run_cli("examples/sample.fastq", "--html", str(target))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            content = target.read_text(encoding="utf-8")
+            self.assertIn("<h2>Q30 percentage</h2>", content)
+            self.assertIn("<strong>50.00%</strong>", content)
+
+    def test_cycles_use_only_reads_covering_each_position(self):
+        result = self.run_cli("examples/sample.fastq", "--cycles", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertEqual([row["reads"] for row in rows], [2, 2, 1, 1])
+        self.assertEqual(rows[1], {"cycle": 2, "reads": 2, "mean_phred": 20.0,
+                                   "q20_percent": 50.0, "q30_percent": 50.0,
+                                   "unknown_percent": 50.0})
+
+    def test_cycles_csv_distinguishes_q20_from_q30(self):
+        result = self.run_cli("-", "--cycles", "--csv", source="@r\nAC\n+\n5?")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        first, second = list(csv.DictReader(io.StringIO(result.stdout)))
+        self.assertEqual(first["q20_percent"], "100.0")
+        self.assertEqual(first["q30_percent"], "0.0")
+        self.assertEqual(second["q30_percent"], "100.0")
+
+    def test_cycles_rejects_invalid_fastq_before_writing(self):
+        result = self.run_cli("-", "--cycles", source="@valid\nAC\n+\nII\n@bad\nAC\n+\nI")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Line 8", result.stderr)

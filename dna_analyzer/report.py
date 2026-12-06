@@ -1,5 +1,6 @@
 """Ordering and offline visualization for sequence quality metrics."""
 
+from collections import Counter
 from html import escape
 from pathlib import Path
 from string import Template
@@ -32,6 +33,17 @@ def bars(items, maximum, suffix="") -> str:
     return "<ul class=\"chart\">" + "".join(rows) + "</ul>"
 
 
+def length_histogram(records: list[dict], minimum: int, maximum: int) -> str:
+    width = (maximum - minimum + 10) // 10
+    counts = Counter((row["length"] - minimum) // width for row in records)
+    bins = []
+    for index, start in enumerate(range(minimum, maximum + 1, width)):
+        end = min(start + width - 1, maximum)
+        label = str(start) if start == end else f"{start}–{end}"
+        bins.append((label, counts[index]))
+    return bars(bins, max(counts.values()))
+
+
 def render_html(records: list[dict]) -> str:
     summary = dataset_summary(records)
     metrics = [
@@ -62,7 +74,14 @@ def render_html(records: list[dict]) -> str:
         metrics="".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in metrics),
         base_bars=bars(summary["bases"].items(), max(summary["bases"].values())),
         length_bars=bars(((row["name"], row["length"]) for row in sample), summary["max_length"]),
+        length_histogram=length_histogram(records, summary["min_length"], summary["max_length"]),
         gc_bars=bars(((row["name"], row["gc_percent"]) for row in sample), 100, "%"),
+        q30_chart=(
+            "<section><h2>Q30 percentage</h2>"
+            + bars(((row["name"], row["q30_percent"]) for row in sample), 100, "%")
+            + "</section>"
+            if quality else ""
+        ),
         chart_note=f"Showing the first {len(sample):,} of {len(records):,} records.",
         headers="".join(f'<th scope="col">{heading}</th>' for heading in headers),
         rows="".join(rows),

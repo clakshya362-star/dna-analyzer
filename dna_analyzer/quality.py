@@ -1,14 +1,15 @@
 """FASTQ validation and dataset-level quality-control statistics."""
 
 from collections import Counter
+from dataclasses import dataclass
 from statistics import median
 from typing import Iterator
 
 from . import summarize
 
 
-def fastq_reports(source: str) -> Iterator[dict]:
-    """Validate four-line Phred+33 FASTQ records and yield their statistics."""
+def fastq_records(source: str) -> Iterator[tuple[str, str, str]]:
+    """Yield validated FASTQ names, normalized sequences and Phred+33 strings."""
     lines = source.split("\n")
     if lines[-1] == "":
         lines.pop()
@@ -28,12 +29,50 @@ def fastq_reports(source: str) -> Iterator[dict]:
             raise ValueError(f"Line {start + 3}: expected + or + followed by the header name")
         if len(scores) != len(sequence) or any(not 33 <= ord(score) <= 126 for score in scores):
             raise ValueError(f"Line {start + 4}: expected one Phred+33 score per base")
-        phred = [ord(score) - 33 for score in scores]
-        report = summarize(name, sequence.upper())
-        report["mean_phred"] = sum(phred) / len(phred)
-        report["q30_bases"] = sum(score >= 30 for score in phred)
-        report["q30_percent"] = 100 * report["q30_bases"] / len(phred)
+        yield name, sequence.upper(), scores
+
+
+def fastq_reports(source: str) -> Iterator[dict]:
+    for name, sequence, scores in fastq_records(source):
+        report = summarize(name, sequence)
+        report["mean_phred"] = (sum(map(ord, scores)) - 33 * len(scores)) / len(scores)
+        report["q30_bases"] = sum(ord(score) - 33 >= 30 for score in scores)
+        report["q30_percent"] = 100 * report["q30_bases"] / len(scores)
         yield report
+
+
+@dataclass
+class CycleCounts:
+    depth: int = 0
+    phred_sum: int = 0
+    q20: int = 0
+    q30: int = 0
+    unknown: int = 0
+
+
+def cycle_quality(source: str) -> list[dict]:
+    """Summarize quality by one-based read position across validated FASTQ records."""
+    cycles: list[CycleCounts] = []
+    for _, sequence, scores in fastq_records(source):
+        cycles.extend(CycleCounts() for _ in range(len(cycles), len(scores)))
+        for cycle, base, score in zip(cycles, sequence, scores):
+            phred = ord(score) - 33
+            cycle.depth += 1
+            cycle.phred_sum += phred
+            cycle.q20 += phred >= 20
+            cycle.q30 += phred >= 30
+            cycle.unknown += base == "N"
+    return [
+        {
+            "cycle": position,
+            "reads": counts.depth,
+            "mean_phred": counts.phred_sum / counts.depth,
+            "q20_percent": 100 * counts.q20 / counts.depth,
+            "q30_percent": 100 * counts.q30 / counts.depth,
+            "unknown_percent": 100 * counts.unknown / counts.depth,
+        }
+        for position, counts in enumerate(cycles, start=1)
+    ]
 
 
 def dataset_summary(reports: list[dict]) -> dict:

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dna-analyzer"
+dynamic = ["version"]
+description = "Offline sequence quality control for plain text, FASTA, and FASTQ"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+dna-analyzer = "dna_analyzer.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "dna_analyzer.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["dna_analyzer"]
+
+[tool.setuptools.package-data]
+dna_analyzer = ["report.html"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
