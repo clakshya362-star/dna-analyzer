@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNA quality report</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101821; color: #ecf4f6; }
+  * { box-sizing: border-box; }
+  body { margin: auto; padding: clamp(16px, 4vw, 56px); max-width: 1200px; }
+  h1 { margin-top: 0; font-size: clamp(2rem, 5vw, 3.4rem); }
+  h2 { font-size: 1.15rem; margin-top: 0; }
+  p, dt, label { color: #bacdd4; }
+  dl, .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+  dl { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  dl div, section { background: #182633; border: 1px solid #314658; border-radius: 12px; padding: 18px; }
+  dd { margin: 6px 0 0; font-size: 1.55rem; font-weight: 650; }
+  .chart { margin: 0; padding: 0; list-style: none; }
+  .chart li { display: grid; grid-template-columns: minmax(0, 1fr) 1.2fr auto; align-items: center; gap: 9px; margin: 9px 0; font-size: .85rem; }
+  .chart li > span:first-child { overflow-wrap: anywhere; }
+  .track { background: #2b4152; border-radius: 4px; height: 9px; }
+  .track span { display: block; background: #66dac7; height: 100%; border-radius: inherit; }
+  .table-section { margin-top: 14px; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 9px; text-align: right; border-bottom: 1px solid #314658; }
+  td:first-child, th:first-child { text-align: left; }
+  canvas { width: 100%; height: auto; display: block; background: #101821; border-radius: 8px; }
+  input[type="range"] { width: 100%; accent-color: #66dac7; }
+</style>
+</head>
+<body>
+  <h1>DNA quality report</h1>
+  <dl>$metrics</dl>
+  <div class="grid">
+    <section><h2>Base composition</h2>$base_bars</section>
+    <section><h2>Record length</h2>$length_bars<p>$chart_note</p></section>
+    <section><h2>GC percentage</h2>$gc_bars<p>$chart_note</p></section>
+    <section>
+      <h2>DNA double helix</h2>
+      <canvas id="helix" width="460" height="240" role="img" aria-label="Schematic of two helical strands joined by base pairs"></canvas>
+      <label for="rotation">Rotate helix</label>
+      <input id="rotation" type="range" min="0" max="360" value="35">
+      <p>Illustrative 3D model of DNA structure.</p>
+    </section>
+  </div>
+  <section class="table-section">
+    <h2>Record metrics</h2>
+    <div class="table-scroll" tabindex="0"><table><thead><tr>$headers</tr></thead><tbody>$rows</tbody></table></div>
+  </section>
+<script>
+  const rotation = document.getElementById("rotation");
+  const canvas = document.getElementById("helix");
+  const context = canvas.getContext("2d");
+
+  function point(step, strand, angle) {
+    const phase = step * 0.43 + angle + strand * Math.PI;
+    const depth = Math.sin(phase);
+    const scale = 1 + depth * 0.2;
+    return {x: 38 + step * 12.4, y: 120 + Math.cos(phase) * 72 * scale, depth};
+  }
+
+  function draw() {
+    const angle = Number(rotation.value) * Math.PI / 180;
+    const lines = [];
+    for (let step = 0; step <= 31; step += 1) {
+      const first = point(step, 0, angle);
+      const second = point(step, 1, angle);
+      lines.push({a: first, b: second, color: "#7596ab", width: 2});
+      if (step < 31) {
+        lines.push({a: first, b: point(step + 1, 0, angle), color: "#66dac7", width: 5});
+        lines.push({a: second, b: point(step + 1, 1, angle), color: "#ffbc82", width: 5});
+      }
+    }
+    lines.sort((left, right) => (left.a.depth + left.b.depth) - (right.a.depth + right.b.depth));
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.lineCap = "round";
+    for (const {a, b, color, width} of lines) {
+      context.globalAlpha = 0.74 + (a.depth + b.depth) * 0.12;
+      context.strokeStyle = color;
+      context.lineWidth = width;
+      context.beginPath();
+      context.moveTo(a.x, a.y);
+      context.lineTo(b.x, b.y);
+      context.stroke();
+    }
+  }
+
+  rotation.addEventListener("input", draw);
+  draw();
+</script>
+</body>
+</html>
